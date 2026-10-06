@@ -54,6 +54,8 @@ public class SyncFlowTest {
     private final List<List<Integer>> batches = Collections.synchronizedList(new ArrayList<>());
     private volatile boolean failFirst;
     private volatile int photoRequests;
+    private String canonicalPostNo;
+    private boolean legacyResponse;
 
     @Before
     public void setUp() {
@@ -111,10 +113,12 @@ public class SyncFlowTest {
                 List<Integer> ids = new ArrayList<>();
                 StringBuilder uploaded = new StringBuilder();
                 for (LocationUploadRequest location : request.locations) {
-                    ids.add(location.localId);
+                    int number = java.util.UUID.fromString(location.localPostNo).hashCode();
+                    ids.add(number);
                     if (uploaded.length() > 0) uploaded.append(',');
-                    uploaded.append("{\"localId\":").append(location.localId)
-                            .append(",\"serverLocationId\":").append(1000L + location.localId).append('}');
+                    uploaded.append("{\"requestedLocalPostNo\":\"").append(location.localPostNo)
+                            .append("\",\"localPostNo\":\"").append(canonicalPostNo != null ? canonicalPostNo : location.localPostNo)
+                            .append("\",\"serverPostNo\":").append(1000L + number).append('}');
                 }
                 batches.add(ids);
                 if (batches.size() == 1) {
@@ -128,6 +132,9 @@ public class SyncFlowTest {
                     if (failFirst) throw new IOException("Simulated offline failure");
                 }
                 body = "{\"resCode\":\"OK\",\"uploadedLocations\":[" + uploaded + "]}";
+                if (legacyResponse) {
+                    body = "{\"resCode\":\"OK\",\"uploadedLocations\":[{\"localId\":1,\"serverLocationId\":1001}]}";
+                }
             } else {
                 photoRequests++;
                 body = "{\"resCode\":\"OK\"}";
@@ -268,7 +275,52 @@ public class SyncFlowTest {
         assertEquals(1, photoRequests);
         assertEquals(java.util.Arrays.asList("Bearer token-A", "Bearer token-A"), authorizations);
         assertEquals(1, db.locationDao().getUnuploadedLocationsByOwner("owner-B").size());
-        assertTrue(db.locationDao().findByIdAndOwner(1, "owner-A").isPhotoUploadFlg());
+        assertTrue(db.locationDao().findByPostNoAndOwner(postNo(1), "owner-A").isPhotoUploadFlg());
+    }
+
+    @Test
+    public void canonicalUuidFromSecondDevicePreservesLocalPhotoState() throws Exception {
+        canonicalPostNo = postNo(999);
+        addLocation(1, "owner-A", true);
+        LocationEntity before = db.locationDao().findByPostNoAndOwner(postNo(1), "owner-A");
+        before.setUploadFlg(true);
+        before.setPhotoUploadFlg(true);
+        before.setServerPostNo(77L);
+        db.locationDao().insert(before);
+        Result result = new Result();
+        SvConnectService.upload(context, result);
+        assertTrue(firstRequest.await(5, TimeUnit.SECONDS));
+        release.countDown();
+        assertTrue(result.done.await(5, TimeUnit.SECONDS));
+        assertNull(result.error);
+        assertNull(db.locationDao().findByPostNoAndOwner(postNo(1), "owner-A"));
+        LocationEntity after = db.locationDao().findByPostNoAndOwner(canonicalPostNo, "owner-A");
+        assertTrue(after.isPostNoSynced());
+        assertEquals(Integer.valueOf(1), after.getLegacyLocalPostNo());
+        assertEquals(before.getPhotoUri(), after.getPhotoUri());
+        assertTrue(after.isPhotoUploadFlg());
+        assertEquals(0, photoRequests);
+    }
+
+    @Test
+    public void oldServerResponseDoesNotConfirmMigrationAndRetryKeepsUuid() throws Exception {
+        legacyResponse = true;
+        addLocation(1, "owner-A", false);
+        Result failed = new Result();
+        SvConnectService.upload(context, failed);
+        assertTrue(firstRequest.await(5, TimeUnit.SECONDS));
+        release.countDown();
+        assertTrue(failed.done.await(5, TimeUnit.SECONDS));
+        assertEquals(LanguageService.get(context).t("sync.uuid_response_invalid"), failed.error);
+        LocationEntity unchanged = db.locationDao().findByPostNoAndOwner(postNo(1), "owner-A");
+        assertFalse(unchanged.isPostNoSynced());
+        assertFalse(unchanged.isUploadFlg());
+        legacyResponse = false;
+        Result retry = new Result();
+        SvConnectService.upload(context, retry);
+        assertTrue(retry.done.await(5, TimeUnit.SECONDS));
+        assertNull(retry.error);
+        assertTrue(db.locationDao().findByPostNoAndOwner(postNo(1), "owner-A").isPostNoSynced());
     }
 
     private void addLocation(int id, String owner, boolean photo) throws IOException {
@@ -281,9 +333,14 @@ public class SyncFlowTest {
         }
         LocationEntity location = new LocationEntity("DAILY", null, 35, 139,
                 "2026/10/02 12:00:00", "Automated sync test", false, path);
-        location.setId(id);
+        location.setLocalPostNo(postNo(id));
+        location.setLegacyLocalPostNo(id);
         location.setOwnerPublicId(owner);
         db.locationDao().insert(location);
+    }
+
+    private static String postNo(int number) {
+        return new java.util.UUID(0, number).toString();
     }
 
     private static void waitUntil(BooleanSupplier condition) throws Exception {

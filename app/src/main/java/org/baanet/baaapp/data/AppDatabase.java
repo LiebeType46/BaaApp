@@ -13,8 +13,9 @@ import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
 import org.baanet.baaapp.common.MainCategoryConverter;
+import java.util.UUID;
 
-@Database(entities = {LocationEntity.class, SearchConditionEntity.class}, version = 14, exportSchema = false)
+@Database(entities = {LocationEntity.class, SearchConditionEntity.class}, version = 15, exportSchema = false)
 @TypeConverters({MainCategoryConverter.class})
 public abstract class AppDatabase extends RoomDatabase {
 
@@ -44,6 +45,7 @@ public abstract class AppDatabase extends RoomDatabase {
                             .addMigrations(MIGRATION_11_12)
                             .addMigrations(MIGRATION_12_13)
                             .addMigrations(MIGRATION_13_14)
+                            .addMigrations(MIGRATION_14_15)
                             .build();
                     Log.d("AppDatabase", "AppDatabase initialized");
                 }
@@ -253,4 +255,28 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    public static final Migration MIGRATION_14_15 = new Migration(14, 15) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("CREATE TABLE locations_uuid (localPostNo TEXT NOT NULL PRIMARY KEY, "
+                    + "legacyLocalPostNo INTEGER, postNoSynced INTEGER NOT NULL, category TEXT, "
+                    + "subCategory TEXT, latitude REAL NOT NULL, longitude REAL NOT NULL, timestamp TEXT, "
+                    + "memo TEXT, uploadFlg INTEGER NOT NULL, ownerPublicId TEXT, serverPostNo INTEGER, "
+                    + "photoUploadFlg INTEGER NOT NULL, photoUploadRetryCount INTEGER NOT NULL, "
+                    + "lastPhotoUploadError TEXT, photoUri TEXT)");
+            // Room wraps migrations in a transaction: the UUID mapping is committed with the data.
+            try (Cursor rows = db.query("SELECT id FROM locations ORDER BY id")) {
+                while (rows.moveToNext()) {
+                    db.execSQL("INSERT INTO locations_uuid SELECT ?, id, 0, category, subCategory, "
+                                    + "latitude, longitude, timestamp, memo, uploadFlg, ownerPublicId, "
+                                    + "serverLocationId, photoUploadFlg, photoUploadRetryCount, "
+                                    + "lastPhotoUploadError, photoUri FROM locations WHERE id = ?",
+                            new Object[]{UUID.randomUUID().toString(), rows.getInt(0)});
+                }
+            }
+            db.execSQL("DROP TABLE locations");
+            db.execSQL("ALTER TABLE locations_uuid RENAME TO locations");
+            Log.i("BaaMigration", "Local post UUID migration completed; legacy numbers retained");
+        }
+    };
 }

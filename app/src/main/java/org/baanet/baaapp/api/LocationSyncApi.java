@@ -81,7 +81,7 @@ public class LocationSyncApi {
 
     public static void uploadPhoto(
             String token,
-            long serverLocationId,
+            long serverPostNo,
             File photoFile,
             PhotoUploadCallback callback
     ) {
@@ -92,7 +92,7 @@ public class LocationSyncApi {
                 .build();
 
         Request request = new Request.Builder()
-                .url(ApiConfig.BASE_URL + ApiEndpoint.locationPhoto(serverLocationId))
+                .url(ApiConfig.BASE_URL + ApiEndpoint.locationPhoto(serverPostNo))
                 .post(body)
                 .addHeader("Authorization", "Bearer " + token)
                 .build();

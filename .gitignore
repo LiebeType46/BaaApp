@@ -34,6 +34,7 @@ obj/
 *.db
 *.db-shm
 *.db-wal
+.local-migration-backups/
 
 # CSV exports / local data
 *.csv

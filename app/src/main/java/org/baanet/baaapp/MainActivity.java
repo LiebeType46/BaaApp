@@ -69,7 +69,7 @@ import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity implements LocationListener {
 
-    public static final String EXTRA_FOCUS_LOCATION_ID = "focus_location_id";
+    public static final String EXTRA_FOCUS_POST_NO = "focus_post_no";
     private static final String PREF = "baa_prefs";
     private static final String KEY_TOKEN = "token";
     private static final String KEY_PUBLIC_ID = "public_id";
@@ -231,7 +231,7 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
 
         timelineAdapter = new TimelineAdapter(item -> {
             Intent intent = new Intent(MainActivity.this, LocationDetailActivity.class);
-            intent.putExtra("location_id", item.getId());
+            intent.putExtra("local_post_no", item.getLocalPostNo());
             startActivity(intent);
         });
         timelineRecyclerView.setLayoutManager(new LinearLayoutManager(this));
@@ -384,12 +384,12 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
             return;
         }
 
-        int locationId = intent.getIntExtra(EXTRA_FOCUS_LOCATION_ID, -1);
-        if (locationId == -1) {
+        String localPostNo = intent.getStringExtra(EXTRA_FOCUS_POST_NO);
+        if (localPostNo == null) {
             return;
         }
 
-        LocationEntity entity = locationService.getLocationById(locationId);
+        LocationEntity entity = locationService.getLocationByPostNo(localPostNo);
         if (entity == null) {
             return;
         }
@@ -397,7 +397,7 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
         showMapMode();
         mapService.focusOnLocation(entity, markerManager);
 
-        intent.removeExtra(EXTRA_FOCUS_LOCATION_ID);
+        intent.removeExtra(EXTRA_FOCUS_POST_NO);
     }
 
     public void showSettingsMode() {

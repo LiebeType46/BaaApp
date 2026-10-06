@@ -22,7 +22,7 @@ public class CsvExporter {
                      new OutputStreamWriter(new FileOutputStream(csvFile), StandardCharsets.UTF_8)) {
 
             // ヘッダ
-            writer.write("id,category,sub_category,latitude,longitude,timestamp,memo,photo_uri\n");
+            writer.write("localPostNo,category,sub_category,latitude,longitude,timestamp,memo,photo_uri\n");
 
             for (LocationEntity e : entities) {
                 writer.write(toCsvLine(e));
@@ -35,7 +35,7 @@ public class CsvExporter {
 
     private static String toCsvLine(LocationEntity e) {
         return join(
-                String.valueOf(e.getId()),
+                String.valueOf(e.getLocalPostNo()),
                 e.getCategory(),
                 e.getSubCategory(),
                 String.valueOf(e.getLatitude()),

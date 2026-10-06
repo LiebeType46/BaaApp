@@ -80,7 +80,7 @@ public class SvConnectService {
         String token = (String) session.get(KEY_TOKEN);
         String publicId = (String) session.get("public_id");
         String ownerPublicId = publicId == null || publicId.trim().isEmpty() ? null : publicId.trim();
-        if (token == null || token.isBlank()) {
+        if (token == null || token.isBlank() || ownerPublicId == null) {
             Log.d(TAG, "Upload skipped: no login");
             callback.onError(language.t("sync.no_login"));
             return;
@@ -162,7 +162,7 @@ public class SvConnectService {
         List<LocationUploadRequest> uploadRequests = new ArrayList<>();
         for (LocationEntity location : unuploadedLocations) {
             uploadRequests.add(LocationUploadRequest.fromEntity(location));
-            Log.d(TAG, "Upload target localId=" + location.getId()
+            Log.d(TAG, "Upload target localPostNo=" + location.getLocalPostNo()
                     + ", category=" + location.getCategory()
                     + ", timestamp=" + location.getTimestamp()
                     + ", hasPhoto=" + (location.getPhotoUri() != null && !location.getPhotoUri().isBlank()));
@@ -179,15 +179,27 @@ public class SvConnectService {
                     }
 
                     Log.d(TAG, "Upload succeeded uploadedLocations=" + response.uploadedLocations.size());
-                    for (UploadedLocationResponse uploadedLocation : response.uploadedLocations) {
-                        if (uploadedLocation.serverLocationId != null) {
-                            db.locationDao().markLocationUploaded(
-                                    uploadedLocation.localId,
-                                    uploadedLocation.serverLocationId
-                            );
-                        } else {
-                            Log.w(TAG, "Upload response missing serverLocationId localId=" + uploadedLocation.localId);
+                    try {
+                        if (response.uploadedLocations.size() != uploadRequests.size()) {
+                            throw new IllegalStateException("Incomplete UUID sync response; update the server first");
                         }
+                        db.runInTransaction(() -> {
+                            java.util.Set<String> remaining = new java.util.HashSet<>();
+                            for (LocationUploadRequest sent : uploadRequests) remaining.add(sent.localPostNo);
+                            for (UploadedLocationResponse uploaded : response.uploadedLocations) {
+                                String canonical = java.util.UUID.fromString(uploaded.localPostNo).toString();
+                                if (uploaded.serverPostNo == null || uploaded.serverPostNo <= 0
+                                        || !remaining.remove(uploaded.requestedLocalPostNo)
+                                        || db.locationDao().confirmPostNo(uploaded.requestedLocalPostNo,
+                                        canonical, uploaded.serverPostNo, ownerPublicId) != 1) {
+                                    throw new IllegalStateException("Invalid UUID association response");
+                                }
+                            }
+                        });
+                    } catch (RuntimeException e) {
+                        Log.e(TAG, "UUID association not committed", e);
+                        callback.onError(language.t("sync.uuid_response_invalid"));
+                        return;
                     }
                     processPendingPhotos(
                             appContext,
@@ -205,6 +217,10 @@ public class SvConnectService {
             @Override
             public void onError(int httpCode, String responseBody) {
                 Log.w(TAG, "Upload http error code=" + httpCode + ", body=" + responseBody);
+                if (httpCode == 409) {
+                    mainHandler.post(() -> callback.onError(language.t("sync.uuid_association_conflict")));
+                    return;
+                }
                 mainHandler.post(() ->
                         callback.onError(language.format("sync.failed", httpCode + " " + responseBody))
                 );
@@ -268,33 +284,33 @@ public class SvConnectService {
         }
 
         LocationEntity location = pendingPhotos.get(index);
-        Long serverLocationId = location.getServerLocationId();
+        Long serverPostNo = location.getServerPostNo();
         File photoFile = location.getPhotoUri() != null
                 ? new File(appContext.getFilesDir(), location.getPhotoUri())
                 : null;
 
-        if (serverLocationId == null || photoFile == null || !photoFile.exists()) {
-            String error = "photo file missing localId=" + location.getId()
-                    + ", serverLocationId=" + serverLocationId
+        if (serverPostNo == null || photoFile == null || !photoFile.exists()) {
+            String error = "photo file missing localPostNo=" + location.getLocalPostNo()
+                    + ", serverPostNo=" + serverPostNo
                     + ", photoUri=" + location.getPhotoUri();
             Log.w(TAG, error);
-            db.locationDao().markPhotoUploadFailed(location.getId(), error);
+            db.locationDao().markPhotoUploadFailed(location.getLocalPostNo(), error);
             summary.failedCount++;
             uploadNextPhoto(appContext, db, token, pendingPhotos, index + 1, 1, summary, mainHandler, callback, language, uploadedLocationCount);
             return;
         }
 
-        Log.d(TAG, "Photo upload start localId=" + location.getId()
-                + ", serverLocationId=" + serverLocationId
+        Log.d(TAG, "Photo upload start localPostNo=" + location.getLocalPostNo()
+                + ", serverPostNo=" + serverPostNo
                 + ", attempt=" + attempt + "/" + PHOTO_UPLOAD_MAX_ATTEMPTS);
 
-        LocationSyncApi.uploadPhoto(token, serverLocationId, photoFile, new LocationSyncApi.PhotoUploadCallback() {
+        LocationSyncApi.uploadPhoto(token, serverPostNo, photoFile, new LocationSyncApi.PhotoUploadCallback() {
             @Override
             public void onSuccess(String responseBody) {
                 mainHandler.post(() -> {
-                    Log.d(TAG, "Photo upload succeeded localId=" + location.getId()
-                            + ", serverLocationId=" + serverLocationId);
-                    db.locationDao().markPhotoUploaded(location.getId());
+                    Log.d(TAG, "Photo upload succeeded localPostNo=" + location.getLocalPostNo()
+                            + ", serverPostNo=" + serverPostNo);
+                    db.locationDao().markPhotoUploaded(location.getLocalPostNo());
                     summary.successCount++;
                     uploadNextPhoto(appContext, db, token, pendingPhotos, index + 1, 1, summary, mainHandler, callback, language, uploadedLocationCount);
                 });
@@ -355,7 +371,7 @@ public class SvConnectService {
             LocationEntity location,
             String error
     ) {
-        Log.w(TAG, "Photo upload failed localId=" + location.getId()
+        Log.w(TAG, "Photo upload failed localPostNo=" + location.getLocalPostNo()
                 + ", attempt=" + attempt + "/" + PHOTO_UPLOAD_MAX_ATTEMPTS
                 + ", error=" + error);
 
@@ -379,7 +395,7 @@ public class SvConnectService {
             return;
         }
 
-        db.locationDao().markPhotoUploadFailed(location.getId(), error);
+        db.locationDao().markPhotoUploadFailed(location.getLocalPostNo(), error);
         summary.failedCount++;
         uploadNextPhoto(appContext, db, token, pendingPhotos, index + 1, 1, summary, mainHandler, callback, language, uploadedLocationCount);
     }

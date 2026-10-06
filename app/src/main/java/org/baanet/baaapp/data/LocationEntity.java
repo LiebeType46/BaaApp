@@ -2,6 +2,8 @@ package org.baanet.baaapp.data;
 
 import androidx.room.Entity;
 import androidx.room.PrimaryKey;
+import androidx.annotation.NonNull;
+import java.util.UUID;
 
 import org.baanet.baaapp.common.MainCategoryConverter;
 import org.baanet.baaapp.photo.PhotoService;
@@ -9,8 +11,12 @@ import org.baanet.baaapp.photo.PhotoService;
 @Entity(tableName = "locations")
 public class LocationEntity {
 
-    @PrimaryKey(autoGenerate = true)
-    private int id;
+    @PrimaryKey
+    @NonNull
+    private String localPostNo = UUID.randomUUID().toString();
+    // Retained until both devices have completed the server association.
+    private Integer legacyLocalPostNo;
+    private boolean postNoSynced;
 
     private String category;
     private String subCategory;
@@ -20,7 +26,7 @@ public class LocationEntity {
     private String memo;
     private boolean uploadFlg;
     private String ownerPublicId;
-    private Long serverLocationId;
+    private Long serverPostNo;
     private boolean photoUploadFlg;
     private int photoUploadRetryCount;
     private String lastPhotoUploadError;
@@ -38,13 +44,22 @@ public class LocationEntity {
     }
 
     // Getter / Setter
-    public int getId() {
-        return id;
+    @NonNull
+    public String getLocalPostNo() {
+        return localPostNo;
     }
 
-    public void setId(int id) {
-        this.id = id;
+    public void setLocalPostNo(@NonNull String localPostNo) {
+        this.localPostNo = UUID.fromString(localPostNo).toString();
     }
+
+    public Integer getLegacyLocalPostNo() { return legacyLocalPostNo; }
+
+    public void setLegacyLocalPostNo(Integer value) { legacyLocalPostNo = value; }
+
+    public boolean isPostNoSynced() { return postNoSynced; }
+
+    public void setPostNoSynced(boolean value) { postNoSynced = value; }
 
     public String getCategory() {
         return category;
@@ -110,12 +125,12 @@ public class LocationEntity {
         this.ownerPublicId = normalizeOwnerPublicId(ownerPublicId);
     }
 
-    public Long getServerLocationId() {
-        return serverLocationId;
+    public Long getServerPostNo() {
+        return serverPostNo;
     }
 
-    public void setServerLocationId(Long serverLocationId) {
-        this.serverLocationId = serverLocationId;
+    public void setServerPostNo(Long serverPostNo) {
+        this.serverPostNo = serverPostNo;
     }
 
     public boolean isPhotoUploadFlg() {

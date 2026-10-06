@@ -287,11 +287,11 @@ public class LocationService {
                 : db.locationDao().getAllUnownedLocationsLatestFirst();
     }
 
-    public LocationEntity getLocationById(int id) {
+    public LocationEntity getLocationByPostNo(String localPostNo) {
         String ownerPublicId = getCurrentOwnerPublicId();
         return ownerPublicId != null
-                ? db.locationDao().findByIdAndOwner(id, ownerPublicId)
-                : db.locationDao().findUnownedById(id);
+                ? db.locationDao().findByPostNoAndOwner(localPostNo, ownerPublicId)
+                : db.locationDao().findUnownedByPostNo(localPostNo);
     }
 
     public List<LocationEntity> getUnuploadedLocations() {

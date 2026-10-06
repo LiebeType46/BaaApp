@@ -68,7 +68,7 @@ public class BasicInfoWindow extends InfoWindow {
 
             detailLinkView.setOnClickListener(v -> {
                 Intent intent = new Intent(mView.getContext(), LocationDetailActivity.class);
-                intent.putExtra("location_id", entity.getId());
+                intent.putExtra("local_post_no", entity.getLocalPostNo());
                 mView.getContext().startActivity(intent);
             });
         }

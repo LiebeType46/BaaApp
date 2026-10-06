@@ -44,13 +44,13 @@ public class LocationDetailActivity extends AppCompatActivity {
         ivPhoto.setContentDescription(language.t("photo.image_description"));
         tvOpenMap.setText(language.t("detail.open_map"));
 
-        int locationId = getIntent().getIntExtra("location_id", -1);
-        if (locationId == -1) {
+        String localPostNo = getIntent().getStringExtra("local_post_no");
+        if (localPostNo == null) {
             finish();
             return;
         }
 
-        LocationEntity item = locationService.getLocationById(locationId);
+        LocationEntity item = locationService.getLocationByPostNo(localPostNo);
         if (item == null) {
             finish();
             return;
@@ -89,7 +89,7 @@ public class LocationDetailActivity extends AppCompatActivity {
         tvOpenMap.setOnClickListener(v -> {
             Intent intent = new Intent(LocationDetailActivity.this, MainActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            intent.putExtra(MainActivity.EXTRA_FOCUS_LOCATION_ID, item.getId());
+            intent.putExtra(MainActivity.EXTRA_FOCUS_POST_NO, item.getLocalPostNo());
             startActivity(intent);
         });
     }

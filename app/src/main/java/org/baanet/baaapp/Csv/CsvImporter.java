@@ -54,7 +54,6 @@ public class CsvImporter {
             String first = lines.get(0).trim();
             if (isDataLine(first)) {
                 hasHeader = false;
-                result.add(toEntity(context, first));
             }
         }
 
@@ -88,7 +87,7 @@ public class CsvImporter {
             double lon = Double.parseDouble(cols[offset + 3].trim());
             String timestamp = cols[offset + 4].trim();
             String memo = cols[offset + 5].trim();
-            boolean uploadFlg = true;
+            boolean uploadFlg = false;
             String photoPath = cols.length > offset + 6 ? cols[offset + 6].trim() : "";
             LocationEntity entity = new LocationEntity(category, subCategory, lat, lon, timestamp, memo, uploadFlg, photoPath);
             entity.setOwnerPublicId(UserDataScope.getCurrentPublicId(context));
@@ -115,7 +114,12 @@ public class CsvImporter {
         }
 
         try {
-            Integer.parseInt(cols[0].trim());
+            String postNo = cols[0].trim();
+            try {
+                Integer.parseInt(postNo);
+            } catch (NumberFormatException e) {
+                java.util.UUID.fromString(postNo);
+            }
             Double.parseDouble(cols[3].trim());
             Double.parseDouble(cols[4].trim());
             return true;
