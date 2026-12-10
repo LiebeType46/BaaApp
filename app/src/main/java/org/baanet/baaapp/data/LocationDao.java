@@ -4,6 +4,7 @@ import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
+import androidx.room.Update;
 
 import java.util.List;
 
@@ -15,6 +16,24 @@ public interface LocationDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void insertAll(List<LocationEntity> locationList);
+
+    @Insert
+    void insertReceived(LocationEntity location);
+
+    @Update
+    void updateReceived(LocationEntity location);
+
+    @Query("SELECT * FROM locations WHERE ownerPublicId = :owner AND serverPostNo = :serverPostNo LIMIT 1")
+    LocationEntity findByServerPostNo(String owner, long serverPostNo);
+
+    @Query("SELECT * FROM locations WHERE ownerPublicId = :owner AND legacyLocalPostNo = :legacyNo "
+            + "AND serverPostNo IS NULL AND uploadFlg = 1 LIMIT 1")
+    LocationEntity findSentLegacyPost(String owner, int legacyNo);
+
+    @Query("UPDATE locations SET photoUri = :path, photoUploadFlg = 1, photoUploadRetryCount = 0, "
+            + "lastPhotoUploadError = NULL WHERE ownerPublicId = :owner AND serverPostNo = :serverPostNo "
+            + "AND uploadFlg = 1 AND photoUri IS :previousPath")
+    int attachReceivedPhoto(String owner, long serverPostNo, String previousPath, String path);
 
     @Query("SELECT * FROM locations WHERE ownerPublicId = :ownerPublicId ORDER BY timestamp DESC")
     List<LocationEntity> getAllLocationsLatestFirstByOwner(String ownerPublicId);

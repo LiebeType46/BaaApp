@@ -9,9 +9,10 @@ public final class ApiEndpoint {
     public static final String REGISTER = "/auth/register";
     public static final String CHANGE_PASSWORD = "/auth/password/change";
     public static final String LOCATIONS_SYNC = "/locations/sync";
+    public static final String LOCATIONS = "/locations";
 
     public static String locationPhoto(long serverPostNo) {
-        return "/locations/" + serverPostNo + "/photo";
+        return LOCATIONS + "/" + serverPostNo + "/photo";
     }
 
 }

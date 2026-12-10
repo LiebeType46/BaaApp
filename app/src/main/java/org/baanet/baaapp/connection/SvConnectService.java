@@ -29,7 +29,20 @@ public class SvConnectService {
     private static final String KEY_TOKEN = "token";
     private static final int PHOTO_UPLOAD_MAX_ATTEMPTS = 3;
     private static final long PHOTO_UPLOAD_RETRY_DELAY_MS = 15_000L;
-    private static final SyncExecutionState executionState = new SyncExecutionState();
+    static final SyncExecutionState executionState = new SyncExecutionState();
+
+    static void finishSync(Context context, boolean allowFollowUp) {
+        String pendingToken = executionState.finish();
+        // Queue the follow-up before a due periodic sync.
+        if (allowFollowUp && pendingToken != null) {
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (SessionHelper.isCurrentToken(context, pendingToken)) {
+                    AutoSyncService.requestPostSync(context);
+                }
+            });
+        }
+        AutoSyncService.onSyncFinished();
+    }
 
     public interface UploadCallback {
         void onComplete(int uploadedCount, int photoUploadedCount, int photoFailedCount);
@@ -96,17 +109,7 @@ public class SvConnectService {
         UploadCallback guardedCallback = new UploadCallback() {
             private boolean finish(boolean success) {
                 if (!finished.compareAndSet(false, true)) return false;
-                String pendingToken = executionState.finish();
-                Handler mainHandler = new Handler(Looper.getMainLooper());
-                // Queue the follow-up before a due periodic sync, after releasing the common guard.
-                if (success && pendingToken != null) {
-                    mainHandler.post(() -> {
-                        if (SessionHelper.isCurrentToken(appContext, pendingToken)) {
-                            AutoSyncService.requestPostSync(appContext);
-                        }
-                    });
-                }
-                AutoSyncService.onSyncFinished();
+                finishSync(appContext, success);
                 return true;
             }
 

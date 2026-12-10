@@ -33,6 +33,7 @@ import org.baanet.baaapp.common.ConstCode;
 import org.baanet.baaapp.common.LanguageService;
 import org.baanet.baaapp.common.UserDataScope;
 import org.baanet.baaapp.connection.AutoSyncService;
+import org.baanet.baaapp.connection.LocationReceiveService;
 import org.baanet.baaapp.connection.SvConnectService;
 import org.baanet.baaapp.data.AppDatabase;
 import org.baanet.baaapp.data.LocationEntity;
@@ -589,6 +590,13 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
         manualSyncParams.setMargins(0, padding, 0, padding);
         container.addView(manualSyncButton, manualSyncParams);
 
+        Button receiveButton = new Button(this);
+        receiveButton.setText(language.t("receive.recent"));
+        container.addView(receiveButton);
+        Button restoreButton = new Button(this);
+        restoreButton.setText(language.t("receive.restore_all"));
+        container.addView(restoreButton);
+
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(language.t("settings.server_communication_title"))
                 .setView(container)
@@ -605,8 +613,31 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
 
         dialog.setCanceledOnTouchOutside(true);
         manualSyncButton.setOnClickListener(v -> SvConnectService.upload(this));
+        receiveButton.setOnClickListener(v -> {
+            dialog.dismiss();
+            receiveLocations(false);
+        });
+        restoreButton.setOnClickListener(v -> {
+            dialog.dismiss();
+            new AlertDialog.Builder(this)
+                    .setTitle(language.t("receive.restore_all"))
+                    .setMessage(language.t("receive.restore_confirm"))
+                    .setPositiveButton(language.t("common.apply"), (d, which) -> receiveLocations(true))
+                    .setNegativeButton(language.t("common.cancel"), null)
+                    .show();
+        });
 
         dialog.show();
+    }
+
+    private void receiveLocations(boolean restoreAll) {
+        SearchCondition condition = getEffectiveSearchCondition();
+        LocationReceiveService.receive(this, condition.getFromTimestamp(), condition.getToTimestamp(),
+                restoreAll, message -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    reloadBySearchCondition();
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                });
     }
 
     private void showChangePasswordDialog() {
