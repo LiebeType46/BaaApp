@@ -30,6 +30,7 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import org.baanet.baaapp.Csv.CsvImporter;
 import org.baanet.baaapp.api.AuthApi;
 import org.baanet.baaapp.common.ConstCode;
+import org.baanet.baaapp.common.AppLanguage;
 import org.baanet.baaapp.common.LanguageService;
 import org.baanet.baaapp.common.UserDataScope;
 import org.baanet.baaapp.connection.AutoSyncService;
@@ -451,13 +452,31 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
         csvIo.setText(language.t("settings.csv_io"));
         serverConnection.setText(language.t("settings.server_communication"));
 
+        AppLanguage[] languages = AppLanguage.values();
+        List<String> languageLabels = new ArrayList<>();
+        int selectedLanguageIndex = 0;
+        AppLanguage selectedLanguage = LanguageService.getSelectedLanguage(this);
+        for (int i = 0; i < languages.length; i++) {
+            languageLabels.add(language.t(languages[i].labelKey()));
+            if (languages[i] == selectedLanguage) selectedLanguageIndex = i;
+        }
         ArrayAdapter<String> languageAdapter = new ArrayAdapter<>(
                 this,
                 android.R.layout.simple_spinner_item,
-                new String[]{language.t("settings.language_japanese")}
+                languageLabels
         );
         languageAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         languageSpinner.setAdapter(languageAdapter);
+        languageSpinner.setSelection(selectedLanguageIndex);
+        languageSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                LanguageService.saveSelectedLanguage(MainActivity.this, languages[position]);
+            }
+
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
 
         findViewById(R.id.rowGeneralSettings).setOnClickListener(v -> showGeneralSettings());
         findViewById(R.id.rowAccountSettings).setOnClickListener(v -> {

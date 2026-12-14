@@ -1,5 +1,7 @@
 # B&A System Repository
 
+[言語対応一覧](docs/language-support.md)
+
 ## Debug build information
 
 Run `./gradlew assembleDebug` (Windows: `.\gradlew.bat assembleDebug`) to build the APK
