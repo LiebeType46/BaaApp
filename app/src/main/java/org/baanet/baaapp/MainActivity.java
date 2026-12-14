@@ -31,7 +31,6 @@ import org.baanet.baaapp.Csv.CsvImporter;
 import org.baanet.baaapp.api.AuthApi;
 import org.baanet.baaapp.common.ConstCode;
 import org.baanet.baaapp.common.LanguageService;
-import org.baanet.baaapp.common.PostTimestamp;
 import org.baanet.baaapp.common.UserDataScope;
 import org.baanet.baaapp.connection.AutoSyncService;
 import org.baanet.baaapp.connection.LocationReceiveService;
@@ -50,6 +49,7 @@ import org.baanet.baaapp.photo.PhotoCaptureCallback;
 import org.baanet.baaapp.photo.PhotoService;
 import org.baanet.baaapp.photo.PhotoSession;
 import org.baanet.baaapp.search.SearchCondition;
+import org.baanet.baaapp.search.LocationSearch;
 import org.baanet.baaapp.search.SearchConditionMapper;
 import org.baanet.baaapp.ui.MenuService;
 import org.baanet.baaapp.ui.TimelineAdapter;
@@ -62,10 +62,8 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity implements LocationListener {
 
@@ -845,9 +843,8 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
         GeoPoint searchCenter = getMapSearchCenter(fallbackCenter);
         SearchCondition condition = getEffectiveSearchCondition();
         List<LocationEntity> sourceLocations = locationService.getAllLocationsLatestFirst();
-        List<LocationEntity> filteredLocations =
-                filterLocationsBySearchCondition(sourceLocations, condition, true, searchCenter);
-        filteredLocations = limitLocations(filteredLocations, condition.getResultLimit());
+        List<LocationEntity> filteredLocations = LocationSearch.filter(sourceLocations, condition,
+                searchCenter == null ? null : post -> distanceBetween(searchCenter, post));
 
         markerManager.removeMarkers(displayedMarkers);
         markerManager.initMarkers(filteredLocations);
@@ -868,112 +865,7 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
     private void loadTimelinePosts() {
         SearchCondition condition = getEffectiveSearchCondition();
         List<LocationEntity> sourcePosts = locationService.getAllLocationsLatestFirst();
-        List<LocationEntity> filteredPosts =
-                filterLocationsBySearchCondition(sourcePosts, condition, false, null);
-        filteredPosts = limitLocations(filteredPosts, condition.getResultLimit());
-
-        timelineAdapter.setItems(filteredPosts);
-    }
-
-    private List<LocationEntity> filterLocationsBySearchCondition(
-            List<LocationEntity> locations,
-            SearchCondition condition,
-            boolean includeRadius,
-            GeoPoint radiusCenter
-    ) {
-        List<LocationEntity> filtered = new ArrayList<>();
-        LocalDateTime fromDate = PostTimestamp.parse(condition.getFromTimestamp());
-        LocalDateTime toDate = PostTimestamp.parse(condition.getToTimestamp());
-
-        if (locations == null) {
-            return filtered;
-        }
-
-        for (LocationEntity entity : locations) {
-            if (matchesSearchCondition(entity, condition, fromDate, toDate, includeRadius, radiusCenter)) {
-                filtered.add(entity);
-            }
-        }
-
-        return filtered;
-    }
-
-    private List<LocationEntity> limitLocations(List<LocationEntity> locations, Integer resultLimit) {
-        if (locations == null || resultLimit == null || locations.size() <= resultLimit) {
-            return locations;
-        }
-
-        return new ArrayList<>(locations.subList(0, resultLimit));
-    }
-
-    private boolean matchesSearchCondition(
-            LocationEntity entity,
-            SearchCondition condition,
-            LocalDateTime fromDate,
-            LocalDateTime toDate,
-            boolean includeRadius,
-            GeoPoint radiusCenter
-    ) {
-        if (entity == null) {
-            return false;
-        }
-
-        if (!condition.getCategories().isEmpty()
-                && !condition.getCategories().contains(entity.getCategory())) {
-            return false;
-        }
-
-        if (condition.getSubCategory() != null
-                && !containsText(entity.getSubCategory(), condition.getSubCategory())) {
-            return false;
-        }
-
-        if (!PostTimestamp.isWithin(entity.getTimestamp(), fromDate, toDate)) {
-            return false;
-        }
-
-        if (condition.getMemoKeyword() != null
-                && !containsText(entity.getMemo(), condition.getMemoKeyword())) {
-            return false;
-        }
-
-        if (Boolean.TRUE.equals(condition.getHasPhoto()) && !hasPhoto(entity)) {
-            return false;
-        }
-
-        if (condition.getUploadFlg() != null
-                && condition.getUploadFlg() != entity.isUploadFlg()) {
-            return false;
-        }
-
-        if (includeRadius && condition.getRadiusMeters() != null && radiusCenter != null) {
-            double distance = distanceBetween(radiusCenter, entity);
-            if (distance > condition.getRadiusMeters()) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private boolean containsText(String value, String keyword) {
-        String normalizedValue = normalizeSearchText(value);
-        String normalizedKeyword = normalizeSearchText(keyword);
-
-        if (normalizedKeyword == null) {
-            return true;
-        }
-        if (normalizedValue == null) {
-            return false;
-        }
-
-        return normalizedValue.toLowerCase(Locale.ROOT)
-                .contains(normalizedKeyword.toLowerCase(Locale.ROOT));
-    }
-
-    private boolean hasPhoto(LocationEntity entity) {
-        String photoUri = normalizeSearchText(entity.getPhotoUri());
-        return photoUri != null && photoUri.startsWith("photos/");
+        timelineAdapter.setItems(LocationSearch.filter(sourcePosts, condition, null));
     }
 
     private double distanceBetween(GeoPoint point, LocationEntity entity) {
@@ -988,12 +880,4 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
         return results[0];
     }
 
-    private String normalizeSearchText(String value) {
-        if (value == null) {
-            return null;
-        }
-
-        String trimmed = value.trim();
-        return trimmed.isEmpty() || "null".equalsIgnoreCase(trimmed) ? null : trimmed;
-    }
 }
