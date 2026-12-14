@@ -1,20 +1,26 @@
 package org.baanet.baaapp.api;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+import com.google.gson.Strictness;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 
 import okhttp3.HttpUrl;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
 public final class LocationReceiveApi {
-    private static final Gson GSON = new Gson();
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final Gson GSON = new GsonBuilder().setStrictness(Strictness.STRICT).create();
 
     private LocationReceiveApi() { }
 
@@ -29,11 +35,26 @@ public final class LocationReceiveApi {
         }
         try (Response response = ApiClient.getSyncClient()
                 .newCall(ApiRequest.authGet(url.build(), token)).execute()) {
-            Page page = GSON.fromJson(requireBody(response).charStream(), Page.class);
-            if (page == null || page.posts == null || page.posts.size() > 100) {
+            Page page = readPage(requireBody(response));
+            if (page == null || page.accountId == null || page.accountId.trim().isEmpty()
+                    || page.posts == null || page.posts.size() > MAX_PAGE_SIZE) {
                 throw new IOException("Invalid location page");
             }
+            Set<Long> numbers = new HashSet<>();
+            for (Post post : page.posts) {
+                if (post == null || post.serverPostNo <= 0 || !numbers.add(post.serverPostNo)) {
+                    throw new IOException("Invalid or duplicate server post number");
+                }
+            }
             return page;
+        }
+    }
+
+    private static Page readPage(ResponseBody body) throws IOException {
+        try {
+            return GSON.fromJson(body.charStream(), Page.class);
+        } catch (JsonParseException e) {
+            throw new IOException("Invalid location page JSON", e);
         }
     }
 
