@@ -3,8 +3,9 @@ package org.baanet.baaapp.search;
 import org.baanet.baaapp.common.MainCategoryConverter;
 
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 public class SearchCondition {
 
@@ -102,7 +103,7 @@ public class SearchCondition {
     }
 
     public void setCategory(String category) {
-        this.category = normalizeCategoryList(category);
+        setCategories(category == null ? null : java.util.Arrays.asList(category.split(",")));
     }
 
     public List<String> getCategories() {
@@ -127,9 +128,9 @@ public class SearchCondition {
             return;
         }
 
-        List<String> normalizedCategories = new ArrayList<>();
+        Set<String> normalizedCategories = new LinkedHashSet<>();
         for (String value : categories) {
-            String normalized = normalize(value);
+            String normalized = MainCategoryConverter.normalizeCategoryId(value);
             if (normalized != null) {
                 normalizedCategories.add(normalized);
             }
@@ -211,24 +212,6 @@ public class SearchCondition {
 
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static String normalizeCategoryList(String value) {
-        String normalized = normalize(value);
-        if (normalized == null) {
-            return null;
-        }
-
-        List<String> values = Arrays.asList(normalized.split(","));
-        List<String> normalizedValues = new ArrayList<>();
-        for (String category : values) {
-            String normalizedCategory = MainCategoryConverter.normalizeCategoryId(category);
-            if (normalizedCategory != null) {
-                normalizedValues.add(normalizedCategory);
-            }
-        }
-
-        return normalizedValues.isEmpty() ? null : String.join(",", normalizedValues);
     }
 
     private static Integer normalizeLimit(Integer value) {

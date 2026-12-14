@@ -4,6 +4,8 @@ import android.content.Context;
 
 import org.baanet.baaapp.R;
 
+import java.util.function.Function;
+
 public class CategoryLabelResolver {
 
     public static int getLabelRes(MainCategory category) {
@@ -26,21 +28,29 @@ public class CategoryLabelResolver {
 
     public static String getLabel(Context context, MainCategory category) {
         LanguageService language = LanguageService.get(context);
-        return language.t(getLabelKey(category));
+        return resolveLabel(category, language::t);
     }
 
     public static MainCategory fromLabel(Context context, String label) {
+        return resolveCategory(label, LanguageService.get(context)::t);
+    }
+
+    static String resolveLabel(MainCategory category, Function<String, String> translate) {
+        return translate.apply(getLabelKey(category));
+    }
+
+    static MainCategory resolveCategory(String label, Function<String, String> translate) {
         if (label == null) {
             return null;
         }
 
         String normalizedLabel = label.trim();
         for (MainCategory category : MainCategory.values()) {
-            if (getLabel(context, category).equals(normalizedLabel)) {
+            if (resolveLabel(category, translate).equals(normalizedLabel)) {
                 return category;
             }
         }
-        return null;
+        return MainCategoryConverter.toCategory(normalizedLabel);
     }
 
     private static String getLabelKey(MainCategory category) {
