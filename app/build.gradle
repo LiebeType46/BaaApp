@@ -46,3 +46,71 @@ dependencies {
     androidTestImplementation libs.espresso.core
     annotationProcessor libs.room.compiler
 }
+
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        def variantName = variant.name
+        def taskSuffix = variantName.capitalize()
+        def apkDirectory = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK.INSTANCE)
+        def apkLoader = variant.artifacts.getBuiltArtifactsLoader()
+        def report = layout.buildDirectory.file("reports/apk/${variantName}/build-info.json")
+        def gitCommit = providers.exec {
+            workingDir(rootProject.projectDir)
+            commandLine("git", "rev-parse", "HEAD")
+            ignoreExitValue = true
+        }
+        def gitStatus = providers.exec {
+            workingDir(rootProject.projectDir)
+            commandLine("git", "status", "--porcelain")
+            ignoreExitValue = true
+        }
+        def buildInfo = tasks.register("write${taskSuffix}BuildInfo") {
+            inputs.dir(apkDirectory)
+            outputs.file(report)
+            // Record the current source state even when packaging is up-to-date.
+            outputs.upToDateWhen { false }
+            doLast {
+                def artifacts = apkLoader.load(apkDirectory.get())
+                if (artifacts == null || artifacts.elements.isEmpty()) {
+                    throw new GradleException("No APK metadata found for ${variantName}")
+                }
+                def gitValue = { command ->
+                    try {
+                        command.result.get().exitValue == 0 ? command.standardOutput.asText.get().trim() : null
+                    } catch (org.gradle.process.internal.ExecException ignored) {
+                        null
+                    }
+                }
+                def commit = gitValue(gitCommit)
+                def status = gitValue(gitStatus)
+                def data = [
+                        applicationId: artifacts.applicationId,
+                        variant: variantName,
+                        gitCommit: commit,
+                        gitDirty: status == null ? null : !status.isEmpty(),
+                        apks: artifacts.elements.collect { artifact ->
+                            def apk = new File(artifact.outputFile)
+                            def digest = java.security.MessageDigest.getInstance("SHA-256")
+                            apk.withInputStream { stream ->
+                                byte[] buffer = new byte[8192]
+                                int count
+                                while ((count = stream.read(buffer)) != -1) {
+                                    digest.update(buffer, 0, count)
+                                }
+                            }
+                            [file: apk.name, versionCode: artifact.versionCode,
+                             versionName: artifact.versionName, sha256: digest.digest().encodeHex().toString()]
+                        }
+                ]
+                def output = report.get().asFile
+                output.parentFile.mkdirs()
+                output.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(data)) + "\n",
+                        "UTF-8")
+                logger.lifecycle("APK build information: ${output}")
+            }
+        }
+        tasks.matching { it.name == "assemble${taskSuffix}" }.configureEach {
+            dependsOn(buildInfo)
+        }
+    }
+}
