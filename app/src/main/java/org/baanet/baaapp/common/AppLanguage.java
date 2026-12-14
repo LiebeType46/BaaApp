@@ -1,7 +1,8 @@
 package org.baanet.baaapp.common;
 
 public enum AppLanguage {
-    JAPANESE("ja", "language_jp.properties", "settings.language_japanese");
+    JAPANESE("ja", "language_jp.properties", "settings.language_japanese"),
+    ENGLISH("en", "language_en.properties", "settings.language_english");
 
     private final String code;
     private final String assetName;

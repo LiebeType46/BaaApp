@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -128,10 +129,7 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
         bottomNavigation = findViewById(R.id.bottomNavigation);
         fabPost = findViewById(R.id.fabPost);
         fabTimelineSearch = findViewById(R.id.fabTimelineSearch);
-        fabMenu.setContentDescription(language.t("common.menu"));
-        fabPost.setContentDescription(language.t("common.post"));
-        fabTimelineSearch.setContentDescription(language.t("common.search"));
-        btnCenterOnCurrentLocation.setContentDescription(language.t("main.center_on_current_location"));
+        applyMainContentDescriptions();
 
         // パーミッション確認
         if (!LocationPermissionHelper.hasLocationPermission(this)) {
@@ -466,16 +464,21 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
                 languageLabels
         );
         languageAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        languageSpinner.setOnItemSelectedListener(null);
         languageSpinner.setAdapter(languageAdapter);
         languageSpinner.setSelection(selectedLanguageIndex);
-        languageSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+        languageSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
-            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
-                LanguageService.saveSelectedLanguage(MainActivity.this, languages[position]);
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                AppLanguage selected = languages[position];
+                if (selected != LanguageService.getSelectedLanguage(MainActivity.this)) {
+                    LanguageService.saveSelectedLanguage(MainActivity.this, selected);
+                    refreshLanguage();
+                }
             }
 
             @Override
-            public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+            public void onNothingSelected(AdapterView<?> parent) { }
         });
 
         findViewById(R.id.rowGeneralSettings).setOnClickListener(v -> showGeneralSettings());
@@ -499,6 +502,22 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
         logout.setOnClickListener(v -> showLogoutDialog());
         csvIo.setOnClickListener(v -> showCsvIoDialog());
         serverConnection.setOnClickListener(v -> showServerCommunicationDialog());
+    }
+
+    private void applyMainContentDescriptions() {
+        fabMenu.setContentDescription(language.t("common.menu"));
+        fabPost.setContentDescription(language.t("common.post"));
+        fabTimelineSearch.setContentDescription(language.t("common.search"));
+        btnCenterOnCurrentLocation.setContentDescription(language.t("main.center_on_current_location"));
+    }
+
+    private void refreshLanguage() {
+        language = LanguageService.get(this);
+        setupSettingsMode();
+        applyMainContentDescriptions();
+        MenuService.applyBottomNavigationLanguage(this, bottomNavigation);
+        markerManager.refreshLanguage();
+        reloadBySearchCondition();
     }
 
     private void showSettingsTop() {

@@ -5,6 +5,7 @@ import android.graphics.drawable.Drawable;
 
 import org.baanet.baaapp.R;
 import org.baanet.baaapp.common.CategoryLabelResolver;
+import org.baanet.baaapp.common.LanguageService;
 import org.baanet.baaapp.common.MainCategoryConverter;
 import org.baanet.baaapp.data.LocationEntity;
 
@@ -164,6 +165,16 @@ public class MarkerManager {
             mapView.getOverlays().remove(focusedLocationMarker);
             focusedLocationMarker = null;
             mapView.invalidate();
+        }
+    }
+
+    public void refreshLanguage() {
+        InfoWindow.closeAllInfoWindowsOn(mapView);
+        if (currentLocationMarker != null) {
+            currentLocationMarker.setTitle(LanguageService.get(mapView.getContext()).t("main.current_location"));
+        }
+        if (focusedLocationMarker != null && focusedLocationMarker.getRelatedObject() instanceof LocationEntity) {
+            focusedLocationMarker.setTitle(buildMarkerTitle((LocationEntity) focusedLocationMarker.getRelatedObject()));
         }
     }
 

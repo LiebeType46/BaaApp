@@ -103,7 +103,7 @@ public class MenuService {
         language.setMenuTitle(popupMenu.getMenu(), R.id.menu_item4, "menu.search_condition");
     }
 
-    private static void applyBottomNavigationLanguage(Context context, BottomNavigationView bottomNavigation) {
+    public static void applyBottomNavigationLanguage(Context context, BottomNavigationView bottomNavigation) {
         LanguageService language = LanguageService.get(context);
         language.setMenuTitle(bottomNavigation.getMenu(), R.id.navigation_map, "bottom.map");
         language.setMenuTitle(bottomNavigation.getMenu(), R.id.navigation_timeline, "bottom.timeline");
