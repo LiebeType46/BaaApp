@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import com.google.gson.Strictness;
+import org.baanet.baaapp.common.PostTimestamp;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -59,7 +60,7 @@ public final class LocationReceiveApi {
         }
         Post last = page.posts.get(page.posts.size() - 1);
         // Match the server sort key, including legacy timestamps and the null timestamp bucket.
-        String time = last.timestamp == null ? "" : last.timestamp.replace('/', '-');
+        String time = last.timestamp == null ? "" : PostTimestamp.normalize(last.timestamp);
         if (page.next.number != last.serverPostNo || !time.equals(page.next.time)) {
             throw new IOException("Location cursor does not match the last post");
         }
@@ -74,13 +75,19 @@ public final class LocationReceiveApi {
     }
 
     public static void fetchPhoto(String token, long serverPostNo, Path destination) throws IOException {
+        Path target = destination.toAbsolutePath();
+        Files.createDirectories(target.getParent());
+        Path temp = Files.createTempFile(target.getParent(), "receive_", ".tmp");
         try (Response response = ApiClient.getSyncClient()
                 .newCall(ApiRequest.authGet(ApiEndpoint.locationPhoto(serverPostNo), token)).execute();
                 ResponseBody body = requireBody(response)) {
-            long bytes = Files.copy(body.byteStream(), destination, StandardCopyOption.REPLACE_EXISTING);
+            long bytes = Files.copy(body.byteStream(), temp, StandardCopyOption.REPLACE_EXISTING);
             if (bytes == 0 || (body.contentLength() >= 0 && body.contentLength() != bytes)) {
                 throw new IOException("Incomplete location photo");
             }
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
         }
     }
 

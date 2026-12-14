@@ -42,9 +42,7 @@ public class LocationSyncApi {
     public static void sync(String token, LocationSyncRequest syncRequest, LocationSyncCallback callback) {
         String json = gson.toJson(syncRequest);
         Request request = ApiRequest.authPost(ApiEndpoint.LOCATIONS_SYNC, token, json);
-        Log.d(TAG, "Location sync request url=" + request.url());
-        Log.d(TAG, "Location sync request method=" + request.method());
-        Log.d(TAG, "Location sync request body=" + json);
+        Log.d(TAG, "Location sync request count=" + syncRequest.locations.size());
 
         ApiClient.getSyncClient()
                 .newCall(request)
@@ -58,10 +56,7 @@ public class LocationSyncApi {
                     @Override
                     public void onResponse(Call call, Response response) throws IOException {
                         String responseBody = response.body() != null ? response.body().string() : "";
-                        Log.d(TAG, "Location sync response url=" + response.request().url());
                         Log.d(TAG, "Location sync response code=" + response.code());
-                        Log.d(TAG, "Location sync response message=" + response.message());
-                        Log.d(TAG, "Location sync response body=" + responseBody);
 
                         if (!response.isSuccessful()) {
                             callback.onError(response.code(), responseBody);
@@ -72,7 +67,7 @@ public class LocationSyncApi {
                             LocationSyncResponse syncResponse = gson.fromJson(responseBody, LocationSyncResponse.class);
                             callback.onSuccess(syncResponse);
                         } catch (Exception e) {
-                            Log.e(TAG, "Location sync response parse failure body=" + responseBody, e);
+                            Log.e(TAG, "Location sync response processing failed: " + e.getClass().getSimpleName());
                             callback.onError(response.code(), responseBody);
                         }
                     }
@@ -97,10 +92,7 @@ public class LocationSyncApi {
                 .addHeader("Authorization", "Bearer " + token)
                 .build();
 
-        Log.d(TAG, "Photo upload request url=" + request.url());
-        Log.d(TAG, "Photo upload file=" + photoFile.getAbsolutePath()
-                + ", exists=" + photoFile.exists()
-                + ", length=" + photoFile.length());
+        Log.d(TAG, "Photo upload request bytes=" + photoFile.length());
 
         ApiClient.getSyncClient()
                 .newCall(request)
@@ -114,10 +106,7 @@ public class LocationSyncApi {
                     @Override
                     public void onResponse(Call call, Response response) throws IOException {
                         String responseBody = response.body() != null ? response.body().string() : "";
-                        Log.d(TAG, "Photo upload response url=" + response.request().url());
                         Log.d(TAG, "Photo upload response code=" + response.code());
-                        Log.d(TAG, "Photo upload response message=" + response.message());
-                        Log.d(TAG, "Photo upload response body=" + responseBody);
 
                         if (!response.isSuccessful()) {
                             callback.onError(response.code(), responseBody);

@@ -144,13 +144,9 @@ public class SvConnectService {
         Handler mainHandler = new Handler(Looper.getMainLooper());
         AppDatabase db = AppDatabase.getInstance(appContext);
 
-        Log.d(TAG, "Upload requested tokenPresent=" + (token != null && !token.isBlank())
-                + ", tokenLength=" + (token != null ? token.length() : 0));
-
         AutoSyncService.recordSyncStarted(appContext);
 
         // 未送信、または写真同期に必要なサーバーIDを持たないデータを先に同期する
-        Log.d(TAG, "Upload ownerPublicId=" + ownerPublicId);
         List<LocationEntity> unuploadedLocations = ownerPublicId != null
                 ? db.locationDao().getLocationsNeedingServerSyncByOwner(ownerPublicId)
                 : db.locationDao().getUnownedLocationsNeedingServerSync();
@@ -165,10 +161,6 @@ public class SvConnectService {
         List<LocationUploadRequest> uploadRequests = new ArrayList<>();
         for (LocationEntity location : unuploadedLocations) {
             uploadRequests.add(LocationUploadRequest.fromEntity(location));
-            Log.d(TAG, "Upload target localPostNo=" + location.getLocalPostNo()
-                    + ", category=" + location.getCategory()
-                    + ", timestamp=" + location.getTimestamp()
-                    + ", hasPhoto=" + (location.getPhotoUri() != null && !location.getPhotoUri().isBlank()));
         }
 
         LocationSyncApi.sync(token, new LocationSyncRequest(uploadRequests), new LocationSyncApi.LocationSyncCallback() {
@@ -219,7 +211,7 @@ public class SvConnectService {
 
             @Override
             public void onError(int httpCode, String responseBody) {
-                Log.w(TAG, "Upload http error code=" + httpCode + ", body=" + responseBody);
+                Log.w(TAG, "Upload http error code=" + httpCode);
                 if (httpCode == 409) {
                     mainHandler.post(() -> callback.onError(language.t("sync.uuid_association_conflict")));
                     return;
@@ -294,8 +286,7 @@ public class SvConnectService {
 
         if (serverPostNo == null || photoFile == null || !photoFile.exists()) {
             String error = "photo file missing localPostNo=" + location.getLocalPostNo()
-                    + ", serverPostNo=" + serverPostNo
-                    + ", photoUri=" + location.getPhotoUri();
+                    + ", serverPostNo=" + serverPostNo;
             Log.w(TAG, error);
             db.locationDao().markPhotoUploadFailed(location.getLocalPostNo(), error);
             summary.failedCount++;
@@ -334,7 +325,7 @@ public class SvConnectService {
                         language,
                         uploadedLocationCount,
                         location,
-                        "HTTP " + httpCode + " " + responseBody
+                        "HTTP " + httpCode
                 ));
             }
 
@@ -375,8 +366,7 @@ public class SvConnectService {
             String error
     ) {
         Log.w(TAG, "Photo upload failed localPostNo=" + location.getLocalPostNo()
-                + ", attempt=" + attempt + "/" + PHOTO_UPLOAD_MAX_ATTEMPTS
-                + ", error=" + error);
+                + ", attempt=" + attempt + "/" + PHOTO_UPLOAD_MAX_ATTEMPTS);
 
         if (attempt < PHOTO_UPLOAD_MAX_ATTEMPTS) {
             mainHandler.postDelayed(

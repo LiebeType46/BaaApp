@@ -31,6 +31,7 @@ import org.baanet.baaapp.Csv.CsvImporter;
 import org.baanet.baaapp.api.AuthApi;
 import org.baanet.baaapp.common.ConstCode;
 import org.baanet.baaapp.common.LanguageService;
+import org.baanet.baaapp.common.PostTimestamp;
 import org.baanet.baaapp.common.UserDataScope;
 import org.baanet.baaapp.connection.AutoSyncService;
 import org.baanet.baaapp.connection.LocationReceiveService;
@@ -61,10 +62,8 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -883,8 +882,8 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
             GeoPoint radiusCenter
     ) {
         List<LocationEntity> filtered = new ArrayList<>();
-        Date fromDate = parseTimestamp(condition.getFromTimestamp());
-        Date toDate = parseTimestamp(condition.getToTimestamp());
+        LocalDateTime fromDate = PostTimestamp.parse(condition.getFromTimestamp());
+        LocalDateTime toDate = PostTimestamp.parse(condition.getToTimestamp());
 
         if (locations == null) {
             return filtered;
@@ -910,8 +909,8 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
     private boolean matchesSearchCondition(
             LocationEntity entity,
             SearchCondition condition,
-            Date fromDate,
-            Date toDate,
+            LocalDateTime fromDate,
+            LocalDateTime toDate,
             boolean includeRadius,
             GeoPoint radiusCenter
     ) {
@@ -929,17 +928,8 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
             return false;
         }
 
-        if (fromDate != null || toDate != null) {
-            Date entityDate = parseTimestamp(entity.getTimestamp());
-            if (entityDate == null) {
-                return false;
-            }
-            if (fromDate != null && entityDate.before(fromDate)) {
-                return false;
-            }
-            if (toDate != null && entityDate.after(toDate)) {
-                return false;
-            }
+        if (!PostTimestamp.isWithin(entity.getTimestamp(), fromDate, toDate)) {
+            return false;
         }
 
         if (condition.getMemoKeyword() != null
@@ -984,29 +974,6 @@ public class MainActivity extends AppCompatActivity implements LocationListener 
     private boolean hasPhoto(LocationEntity entity) {
         String photoUri = normalizeSearchText(entity.getPhotoUri());
         return photoUri != null && photoUri.startsWith("photos/");
-    }
-
-    private Date parseTimestamp(String value) {
-        String normalized = normalizeSearchText(value);
-        if (normalized == null) {
-            return null;
-        }
-
-        String[] patterns = {
-                "yyyy/MM/dd HH:mm:ss",
-                "yyyy-MM-dd HH:mm:ss"
-        };
-
-        for (String pattern : patterns) {
-            try {
-                SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.getDefault());
-                format.setLenient(false);
-                return format.parse(normalized);
-            } catch (ParseException ignored) {
-            }
-        }
-
-        return null;
     }
 
     private double distanceBetween(GeoPoint point, LocationEntity entity) {

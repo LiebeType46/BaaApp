@@ -7,9 +7,11 @@ import android.util.Log;
 
 import org.baanet.baaapp.api.LocationReceiveApi;
 import org.baanet.baaapp.api.LocationReceiveApi.Cursor;
+import org.baanet.baaapp.api.LocationReceiveApi.Page;
 import org.baanet.baaapp.api.LocationReceiveApi.Post;
 import org.baanet.baaapp.common.LanguageService;
 import org.baanet.baaapp.common.MainCategoryConverter;
+import org.baanet.baaapp.common.PostTimestamp;
 import org.baanet.baaapp.data.AppDatabase;
 import org.baanet.baaapp.data.LocationDao;
 import org.baanet.baaapp.data.LocationEntity;
@@ -19,7 +21,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -57,7 +58,7 @@ public final class LocationReceiveService {
                         restoreAll || from != null || to != null, result);
                 completed = true;
             } catch (IOException | RuntimeException e) {
-                Log.e(TAG, "Receive sync interrupted", e);
+                Log.e(TAG, "Receive sync interrupted: " + e.getClass().getSimpleName());
             } finally {
                 boolean success = completed;
                 main.post(() -> {
@@ -72,15 +73,7 @@ public final class LocationReceiveService {
     private static void receivePages(Context app, String token, String owner, String from, String to,
                                      boolean allPages, Result result) throws IOException {
         AppDatabase db = AppDatabase.getInstance(app);
-        Cursor cursor = null;
-        do {
-            LocationReceiveApi.Page page = LocationReceiveApi.fetchPage(token, from, to, cursor);
-            if (!owner.equalsIgnoreCase(page.accountId)) {
-                throw new IOException("Location page account does not match the session");
-            }
-            if (page.next != null && !isEarlier(page.next, cursor)) {
-                throw new IOException("Invalid pagination cursor");
-            }
+        forEachPage(owner, allPages, cursor -> LocationReceiveApi.fetchPage(token, from, to, cursor), page -> {
             List<LocationEntity> photos = new ArrayList<>();
             int[] saved = {0};
             db.runInTransaction(() -> {
@@ -100,9 +93,29 @@ public final class LocationReceiveService {
                     if (receivePhoto(app, db.locationDao(), token, owner, post)) result.photos++;
                 } catch (IOException e) {
                     result.photoFailures++;
-                    Log.w(TAG, "Photo download failed for serverPostNo=" + post.getServerPostNo(), e);
+                    Log.w(TAG, "Photo download failed for serverPostNo=" + post.getServerPostNo()
+                            + ": " + e.getClass().getSimpleName());
                 }
             }
+        });
+    }
+
+    interface PageSource {
+        Page fetch(Cursor cursor) throws IOException;
+    }
+
+    static void forEachPage(String owner, boolean allPages, PageSource source, Consumer<Page> store)
+            throws IOException {
+        Cursor cursor = null;
+        do {
+            Page page = source.fetch(cursor);
+            if (!owner.equalsIgnoreCase(page.accountId)) {
+                throw new IOException("Location page account does not match the session");
+            }
+            if (page.next != null && !isEarlier(page.next, cursor)) {
+                throw new IOException("Invalid pagination cursor");
+            }
+            store.accept(page);
             cursor = page.next;
         } while (allPages && cursor != null);
     }
@@ -128,7 +141,7 @@ public final class LocationReceiveService {
             LocationEntity legacy = dao.findSentLegacyPost(owner, post.legacyLocalPostNo);
             if (matchesLegacy(legacy, post)) local = legacy;
         }
-        String timestamp = normalizeTimestamp(post.timestamp);
+        String timestamp = PostTimestamp.normalize(post.timestamp);
         if (local == null) {
             local = new LocationEntity(post.category, post.subCategory, post.latitude, post.longitude,
                     timestamp, post.memo, true, null);
@@ -156,7 +169,7 @@ public final class LocationReceiveService {
     private static boolean matchesLegacy(LocationEntity local, Post post) {
         return local != null
                 && Objects.equals(local.getCategory(), MainCategoryConverter.normalizeCategoryIdOrDefault(post.category))
-                && Objects.equals(normalizeTimestamp(local.getTimestamp()), normalizeTimestamp(post.timestamp))
+                && Objects.equals(PostTimestamp.normalize(local.getTimestamp()), PostTimestamp.normalize(post.timestamp))
                 && Double.compare(local.getLatitude(), post.latitude) == 0
                 && Double.compare(local.getLongitude(), post.longitude) == 0
                 && Objects.equals(trimToNull(local.getSubCategory()), trimToNull(post.subCategory))
@@ -165,10 +178,6 @@ public final class LocationReceiveService {
 
     private static String trimToNull(String value) {
         return value == null || value.trim().isEmpty() ? null : value.trim();
-    }
-
-    private static String normalizeTimestamp(String timestamp) {
-        return timestamp == null ? null : timestamp.replace('/', '-');
     }
 
     private static boolean hasLocalPhoto(Context app, String path) {
@@ -184,15 +193,8 @@ public final class LocationReceiveService {
         String relative = PhotoService.PHOTO_DIR + "/server_" + UUID.fromString(owner)
                 + "_" + serverPostNo + ".jpg";
         Path target = app.getFilesDir().toPath().resolve(relative);
-        Files.createDirectories(target.getParent());
-        Path temp = Files.createTempFile(target.getParent(), "receive_", ".tmp");
-        try {
-            LocationReceiveApi.fetchPhoto(token, serverPostNo, temp);
-            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            return dao.attachReceivedPhoto(owner, serverPostNo, post.getPhotoUri(), relative) > 0;
-        } finally {
-            Files.deleteIfExists(temp);
-        }
+        LocationReceiveApi.fetchPhoto(token, serverPostNo, target);
+        return dao.attachReceivedPhoto(owner, serverPostNo, post.getPhotoUri(), relative) > 0;
     }
 
     private static final class Result {

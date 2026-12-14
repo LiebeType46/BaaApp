@@ -1,6 +1,8 @@
 package org.baanet.baaapp.connection;
 
 import org.baanet.baaapp.api.LocationReceiveApi.Post;
+import org.baanet.baaapp.api.LocationReceiveApi.Page;
+import org.baanet.baaapp.api.LocationReceiveApi.Cursor;
 import org.baanet.baaapp.data.LocationDao;
 import org.baanet.baaapp.data.LocationEntity;
 import org.junit.Test;
@@ -8,6 +10,8 @@ import org.junit.Test;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.List;
+import java.io.IOException;
 
 import static org.junit.Assert.*;
 
@@ -93,5 +97,41 @@ public class LocationReceiveServiceTest {
         post.timestamp = "2026/10/01 12:00:00";
         post.memo = "original";
         return post;
+    }
+
+    @Test
+    public void retryAfterSecondPageFailureDoesNotDuplicateFirstPage() throws IOException {
+        Post first = post();
+        Post second = post();
+        second.serverPostNo = 41;
+        second.legacyLocalPostNo = null;
+        Page page = page(OWNER, first);
+        page.next = new Cursor();
+        page.next.time = "2026-10-01 12:00:00";
+        page.next.number = 42;
+        java.util.function.Consumer<Page> save = batch -> {
+            for (Post item : batch.posts) LocationReceiveService.savePost(dao, OWNER, item);
+        };
+        assertThrows(IOException.class, () -> LocationReceiveService.forEachPage(OWNER, true, cursor -> {
+            if (cursor == null) return page;
+            throw new IOException("Network interrupted");
+        }, save));
+        assertEquals(1, rows.size());
+        LocationReceiveService.forEachPage(OWNER, true,
+                cursor -> cursor == null ? page : page(OWNER, second), save);
+        assertEquals(2, rows.size());
+    }
+
+    @Test
+    public void foreignAccountPageNeverReachesStorage() {
+        assertThrows(IOException.class, () -> LocationReceiveService.forEachPage(OWNER, true,
+                cursor -> page("other", post()), ignored -> fail("Unexpected write")));
+    }
+
+    private static Page page(String owner, Post post) {
+        Page page = new Page();
+        page.accountId = owner;
+        page.posts = List.of(post);
+        return page;
     }
 }
