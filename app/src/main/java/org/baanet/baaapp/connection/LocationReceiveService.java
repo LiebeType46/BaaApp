@@ -78,8 +78,7 @@ public final class LocationReceiveService {
             if (!owner.equalsIgnoreCase(page.accountId)) {
                 throw new IOException("Location page account does not match the session");
             }
-            if (page.next != null && (page.next.time == null || page.next.number <= 0
-                    || page.posts.isEmpty() || !isEarlier(page.next, cursor))) {
+            if (page.next != null && !isEarlier(page.next, cursor)) {
                 throw new IOException("Invalid pagination cursor");
             }
             List<LocationEntity> photos = new ArrayList<>();

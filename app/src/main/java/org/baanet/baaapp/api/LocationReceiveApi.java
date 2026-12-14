@@ -46,7 +46,22 @@ public final class LocationReceiveApi {
                     throw new IOException("Invalid or duplicate server post number");
                 }
             }
+            if (page.next != null) {
+                validateNextCursor(page);
+            }
             return page;
+        }
+    }
+
+    private static void validateNextCursor(Page page) throws IOException {
+        if (page.posts.size() != MAX_PAGE_SIZE) {
+            throw new IOException("Unexpected cursor on a partial location page");
+        }
+        Post last = page.posts.get(page.posts.size() - 1);
+        // Match the server sort key, including legacy timestamps and the null timestamp bucket.
+        String time = last.timestamp == null ? "" : last.timestamp.replace('/', '-');
+        if (page.next.number != last.serverPostNo || !time.equals(page.next.time)) {
+            throw new IOException("Location cursor does not match the last post");
         }
     }
 

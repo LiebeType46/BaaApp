@@ -37,6 +37,32 @@ public class LocationReceiveApiTest {
                 + "{\"serverPostNo\":42},{\"serverPostNo\":42}]}"));
     }
 
+    @Test
+    public void acceptsCursorAtLastPostIncludingLegacyAndMissingTimestamps() throws IOException {
+        assertEquals(1L, fetch(cursorPage(100, "\"2026/10/01 12:00:00\"", "2026-10-01 12:00:00", 1))
+                .next.number);
+        assertEquals("", fetch(cursorPage(100, "null", "", 1)).next.time);
+    }
+
+    @Test
+    public void rejectsCursorThatCouldSkipPosts() {
+        assertThrows(IOException.class, () -> fetch(cursorPage(100, "null", "", 2)));
+        assertThrows(IOException.class, () -> fetch(cursorPage(100, "null", "2026-10-01 12:00:00", 1)));
+        assertThrows(IOException.class, () -> fetch(cursorPage(99, "null", "", 1)));
+        assertThrows(IOException.class, () -> fetch(cursorPage(0, "null", "", 1)));
+    }
+
+    private static String cursorPage(int size, String timestampJson, String cursorTime, long cursorNumber) {
+        StringBuilder json = new StringBuilder("{\"accountId\":\"account\",\"posts\":[");
+        for (int i = size; i > 0; i--) {
+            if (i != size) json.append(',');
+            json.append("{\"serverPostNo\":").append(i)
+                    .append(",\"timestamp\":").append(timestampJson).append('}');
+        }
+        return json.append("],\"next\":{\"time\":\"").append(cursorTime)
+                .append("\",\"number\":").append(cursorNumber).append("}}").toString();
+    }
+
     private static LocationReceiveApi.Page fetch(String json) throws IOException {
         OkHttpClient original = ApiClient.getSyncClient();
         ApiClient.setSyncClientForTesting(original.newBuilder().addInterceptor(chain ->
